@@ -2,6 +2,7 @@ import { supabase } from './supabase.js'
 import { activeRestrictions } from './bans.js'
 import { fetchAllPages } from './profileSearch.js'
 import { laddersFromRows } from './userLevels.js'
+import { missesColumn } from './panelRules.js'
 
 /* ---------------------------------------------------------------- helpers */
 const unwrap = ({ data, error }) => { if (error) throw error; return data }
@@ -190,10 +191,18 @@ export async function updateHost(id, patch) {
 
 /* ---------------------------------------------------------------- AGENCIES */
 export async function listAgencies() {
+  // `avatar_url` (the agency's own photo, sabalive migration 20261124100000) is read when the database has it; before that the list works as it did
+  const read = (cols) => supabase.from('agencies')
+    .select(cols)
+    .order('created_at', { ascending: false }).limit(1000)
+  const BASE = 'id, display_id, name, status, country, commission_percent, created_at, manager:manager_id(name, username)'
+  const withPhoto = async () => {
+    const res = await read(`${BASE}, avatar_url`)
+    if (res.error && missesColumn(res.error, 'avatar_url')) return unwrap(await read(BASE))
+    return unwrap(res)
+  }
   const [agencies, hostRows] = await Promise.all([
-    supabase.from('agencies')
-      .select('id, display_id, name, status, country, commission_percent, created_at, manager:manager_id(name, username)')
-      .order('created_at', { ascending: false }).limit(1000).then(unwrap),
+    withPhoto(),
     supabase.from('host_profiles').select('agency_id').then(unwrap),
   ])
   const hostCount = new Map()
@@ -206,6 +215,7 @@ export async function listAgencies() {
     displayId: a.display_id,
     name: a.name,
     manager: a.manager?.name ?? 'Unassigned',
+    avatar: a.avatar_url || null,
     country: a.country,
     commission: a.commission_percent,
     status: titleCase(a.status),

@@ -5,7 +5,9 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { PageHeader, Card, Button, Tag, useToast } from '../components/ui.jsx'
-import { personCol, statusCol, numCol, emailCol, roleCol, imageCol } from '../components/cells.jsx'
+import { personCol, statusCol, numCol, emailCol, roleCol, imageCol, adminCol } from '../components/cells.jsx'
+import { AGENCY_ADMIN_SEARCH_KEYS } from '../lib/agencyAdmins.js'
+import { loadAgenciesWithAdmins } from '../lib/agencyAdminsApi.js'
 import DataTable from '../components/DataTable.jsx'
 import UserPicker from '../components/UserPicker.jsx'
 import { TableSkeleton, LoadError } from './_templates.jsx'
@@ -158,7 +160,7 @@ export function CoinHistoryPage({ title, crumbs, kind }) {
 /* ------------------------------------------------------------------ Agencies I own */
 export function OwnedAgenciesPage({ crumbs, addPath }) {
   const nav = useNavigate()
-  const { data, loading, error, reload } = useAsyncData(listOwnedAgencies, [])
+  const { data, loading, error, reload } = useAsyncData(() => loadAgenciesWithAdmins(listOwnedAgencies), [])
 
   return (
     <>
@@ -174,7 +176,7 @@ export function OwnedAgenciesPage({ crumbs, addPath }) {
             </div></Card>
             <DataTable
               rows={data}
-              searchKeys={['name', 'manager', 'displayId', 'country', 'email']}
+              searchKeys={['name', 'manager', 'displayId', 'country', 'email', ...AGENCY_ADMIN_SEARCH_KEYS]}
               tabs={[
                 { label: 'All', value: 'all', filter: () => true },
                 { label: 'Active', value: 'a', filter: (r) => r.status === 'Active' },
@@ -187,6 +189,9 @@ export function OwnedAgenciesPage({ crumbs, addPath }) {
                 emailCol(),
                 roleCol(),
                 { ...personCol('manager', 'managerUsername'), header: 'Manager' },
+                adminCol('subAdmin', 'Sub Admin'),
+                adminCol('countryAdmin', 'Country Admin'),
+                adminCol('globalAdmin', 'Global Admin'),
                 numCol('hosts', 'Hosts'),
                 { key: 'country', header: 'Region' },
                 numCol('commission', 'Commission', { suffix: '%' }),

@@ -107,30 +107,34 @@ test('nothing is scheduled while the switch is off', () => {
   assert.equal(nextAutoRun({ enabled: false, gift: true, reward: true, day: 1 }, new Date('2026-10-26T12:00:00Z')), null)
 })
 
-test('the next automatic run: 00:05 India time on the chosen day, resetting the month before', () => {
-  // 26 Oct in India: the next 1st is 1 Nov 00:05 IST = 31 Oct 18:35 UTC, and it resets October
+test('the next automatic run: 05:00 India time on the chosen day, resetting the month before', () => {
+  // 26 Oct in India: the next 1st is 1 Nov 05:00 IST = 31 Oct 23:30 UTC, and it resets October
   const a = nextAutoRun({ enabled: true, gift: true, reward: true, day: 1 }, new Date('2026-10-26T12:00:00Z'))
-  assert.equal(a.runAt.toISOString(), '2026-10-31T18:35:00.000Z')
+  assert.equal(a.runAt.toISOString(), '2026-10-31T23:30:00.000Z')
   assert.equal(a.period, '2026-10')
   assert.equal(a.periodLabel, 'October 2026')
-  assert.equal(a.runAtLabel, '1 Nov 2026, 00:05 India time')
+  assert.equal(a.runAtLabel, '1 Nov 2026, 05:00 India time')
   assert.deepEqual(a.kinds, ['gifting diamonds', 'reward diamonds'])
   // one minute after that moment the run has happened: the next one is 1 Dec, resetting November
-  const b = nextAutoRun({ enabled: true, gift: true, reward: false, day: 1 }, new Date('2026-10-31T18:36:00Z'))
+  const b = nextAutoRun({ enabled: true, gift: true, reward: false, day: 1 }, new Date('2026-10-31T23:31:00Z'))
   assert.equal(b.period, '2026-11')
-  assert.equal(b.runAtLabel, '1 Dec 2026, 00:05 India time')
+  assert.equal(b.runAtLabel, '1 Dec 2026, 05:00 India time')
   assert.deepEqual(b.kinds, ['gifting diamonds'])
   // a later day of the month
   const c = nextAutoRun({ enabled: true, gift: false, reward: true, day: 15 }, new Date('2026-12-20T00:00:00Z'))
-  assert.equal(c.runAt.toISOString(), '2027-01-14T18:35:00.000Z')
+  assert.equal(c.runAt.toISOString(), '2027-01-14T23:30:00.000Z')
   assert.equal(c.period, '2026-12')
   assert.deepEqual(c.kinds, ['reward diamonds'])
-  // across a year end, in India time (it is already 1 Jan there)
-  const d = nextAutoRun({ enabled: true, gift: true, reward: true, day: 1 }, new Date('2026-12-31T19:00:00Z'))
+  // across a year end, in India time: at 00:30 on 1 Jan there the 05:00 run has not happened yet, so it is still to come and resets December
+  const d0 = nextAutoRun({ enabled: true, gift: true, reward: true, day: 1 }, new Date('2026-12-31T19:00:00Z'))
+  assert.equal(d0.period, '2026-12')
+  assert.equal(d0.runAtLabel, '1 Jan 2027, 05:00 India time')
+  // once it is 05:30 on 1 Jan the run has happened: the next one resets January
+  const d = nextAutoRun({ enabled: true, gift: true, reward: true, day: 1 }, new Date('2027-01-01T00:00:00Z'))
   assert.equal(d.period, '2027-01')
-  assert.equal(d.runAtLabel, '1 Feb 2027, 00:05 India time')
+  assert.equal(d.runAtLabel, '1 Feb 2027, 05:00 India time')
   // this month's day not yet reached
   const e = nextAutoRun({ enabled: true, gift: true, reward: true, day: 5 }, new Date('2026-11-02T00:00:00Z'))
-  assert.equal(e.runAt.toISOString(), '2026-11-04T18:35:00.000Z')
+  assert.equal(e.runAt.toISOString(), '2026-11-04T23:30:00.000Z')
   assert.equal(e.period, '2026-10')
 })

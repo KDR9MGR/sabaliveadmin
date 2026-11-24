@@ -67,7 +67,7 @@ export const DIAMOND_RESET_NOT_INSTALLED = /diamond reset needs the database upd
 export const NOT_INSTALLED_MESSAGE = 'Diamond reset needs the database update 20261026120000, which has not been applied yet.'
 
 /* ---------------------------------------------------------------- the automatic monthly reset (sabalive migration 20261026130000)
-   A switch (off by default), two boxes (gifting / reward) and the day of the month. A daily job at 00:05 India time acts only on that day, and resets the month BEFORE. */
+   A switch (off by default), two boxes (gifting / reward) and the day of the month. A daily job at 05:00 India time acts only on that day, and resets the month BEFORE. */
 export const AUTO_DEFAULTS = { enabled: false, gift: true, reward: true, day: 1 }
 export const AUTO_NOT_INSTALLED = /automatic reset needs the database update/i
 export const AUTO_NOT_INSTALLED_MESSAGE = 'Automatic reset needs the database update 20261026130000, which has not been applied yet.'
@@ -96,7 +96,7 @@ export function checkAutoSettings(s) {
 
 export const sameAutoSettings = (a, b) => !!a && !!b && a.enabled === b.enabled && a.gift === b.gift && a.reward === b.reward && Number(a.day) === Number(b.day)
 
-/* When the job will next act and what it will reset, or null while the switch is off. India time is UTC+5:30; the job runs at 00:05 on the chosen day. */
+/* When the job will next act and what it will reset, or null while the switch is off. India time is UTC+5:30; the job runs at 05:00 on the chosen day (sabalive migration 20261124110000; it ran at 00:05 before). */
 export function nextAutoRun(s, now = new Date()) {
   if (!s?.enabled) return null
   const day = Number(s.day)
@@ -104,11 +104,11 @@ export function nextAutoRun(s, now = new Date()) {
   const ist = new Date(now.getTime() + 5.5 * 3600 * 1000)
   let y = ist.getUTCFullYear()
   let m = ist.getUTCMonth()
-  let runAt = new Date(Date.UTC(y, m, day, 0, 5) - 5.5 * 3600 * 1000)
+  let runAt = new Date(Date.UTC(y, m, day, 5, 0) - 5.5 * 3600 * 1000)
   if (runAt.getTime() <= now.getTime()) {
     m += 1
     if (m > 11) { m = 0; y += 1 }
-    runAt = new Date(Date.UTC(y, m, day, 0, 5) - 5.5 * 3600 * 1000)
+    runAt = new Date(Date.UTC(y, m, day, 5, 0) - 5.5 * 3600 * 1000)
   }
   let py = y
   let pm = m - 1
@@ -117,7 +117,7 @@ export function nextAutoRun(s, now = new Date()) {
   const kinds = [s.gift ? 'gifting diamonds' : null, s.reward ? 'reward diamonds' : null].filter(Boolean)
   return {
     runAt,
-    runAtLabel: `${day} ${MONTH_SHORT[m]} ${y}, 00:05 India time`,
+    runAtLabel: `${day} ${MONTH_SHORT[m]} ${y}, 05:00 India time`,
     period,
     periodLabel: monthLabel(period),
     kinds,

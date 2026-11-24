@@ -180,7 +180,7 @@ function AutoResetCard({ onChanged }) {
     <>
       <Card
         title="Automatic monthly reset"
-        sub="Once a month, at 00:05 India time on the day you choose, the finished month before is reset by itself for the kinds you tick. The same rule and the same Undo as the buttons below; a kind already reset by hand is left alone."
+        sub="Once a month, at 05:00 India time (morning) on the day you choose, the finished month before is reset by itself for the kinds you tick. The same rule and the same Undo as the buttons below; a kind already reset by hand is left alone."
         className="mb-16"
         action={saved ? <Badge tone={saved.enabled ? 'success' : 'muted'}>{saved.enabled ? 'ON' : 'OFF'}</Badge> : null}
       >
@@ -218,7 +218,7 @@ function AutoResetCard({ onChanged }) {
                 <select className="select" value={draft.day} onChange={(e) => set('day', Number(e.target.value))} disabled={busy}>
                   {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>{d === 1 ? '1 (the 1st)' : d}</option>)}
                 </select>
-                <span className="hint">Of every month, 00:05 India time. Choose a later day to give hosts time to withdraw first.</span>
+                <span className="hint">Of every month, 05:00 India time (morning). Choose a later day to give hosts time to withdraw first.</span>
               </div>
               {check.error && draft.enabled && <div className="hint" style={{ color: 'var(--danger, #dc2626)', marginBottom: 10 }}>{check.error}</div>}
               <div className="hint" style={{ marginBottom: 12 }}>

@@ -80,10 +80,12 @@ export async function listUserCoinHistory() {
 /* ---------------------------------------------------------------- agencies I own (sub admin) */
 export async function listOwnedAgencies() {
   const me = await myId()
-  const rows = unwrap(await supabase.from('agencies')
-    .select('id, display_id, name, country, status, commission_percent, created_at, manager_id, manager:manager_id(name, username, avatar_url), host_profiles(count)')
-    .eq('sub_admin_id', me)
-    .order('created_at', { ascending: false }))
+  const BASE = 'id, display_id, name, country, status, commission_percent, created_at, manager_id, manager:manager_id(name, username, avatar_url), host_profiles(count)'
+  const read = (cols) => supabase.from('agencies').select(cols).eq('sub_admin_id', me).order('created_at', { ascending: false })
+  // the agency's own photo (`avatar_url`, sabalive migration 20261124100000) is read when the database has it
+  let res = await read(`${BASE}, avatar_url`)
+  if (res.error && missesColumn(res.error, 'avatar_url')) res = await read(BASE)
+  const rows = unwrap(res)
   const emails = await staffEmails(rows.map((a) => a.manager_id))
   return rows.map((a) => ({
     id: a.id,
@@ -93,7 +95,7 @@ export async function listOwnedAgencies() {
     manager: a.manager?.name || 'Unassigned',
     managerUsername: a.manager?.username,
     email: emails[a.manager_id] || '',
-    avatar: a.manager?.avatar_url || null,
+    avatar: a.avatar_url || a.manager?.avatar_url || null,
     role: 'Agency',
     country: a.country,
     commission: Number(a.commission_percent),

@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { StatGrid, AsyncView } from '../_templates.jsx'
 import { PageHeader, Card, Button, Person, StatusBadge, Tag, KV, useToast, EmptyState } from '../../components/ui.jsx'
-import { personCol, statusCol, numCol } from '../../components/cells.jsx'
+import { personCol, statusCol, numCol, adminCol } from '../../components/cells.jsx'
+import { AGENCY_ADMIN_SEARCH_KEYS } from '../../lib/agencyAdmins.js'
+import { loadAgenciesWithAdmins } from '../../lib/agencyAdminsApi.js'
 import DataTable from '../../components/DataTable.jsx'
 import EntityForm from '../../components/EntityForm.jsx'
 import { useAsyncData } from '../../lib/useAsync.js'
@@ -28,7 +30,7 @@ const STATUS_OPTS = [
 export function AgencyList({ crumbLabel = 'Agencies', crumbRoot = CRUMBS } = {}) {
   const nav = useNavigate()
   const toast = useToast()
-  const { data: rows, loading, error, reload } = useAsyncData(listAgencies)
+  const { data: rows, loading, error, reload } = useAsyncData(() => loadAgenciesWithAdmins(listAgencies))
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState(null)
   const [revokingManager, setRevokingManager] = useState(null)
@@ -63,14 +65,17 @@ export function AgencyList({ crumbLabel = 'Agencies', crumbRoot = CRUMBS } = {})
         <DataTable
           rows={rows || []}
           onRowClick={(r) => nav(`/admin/agencies/${r.id}`)}
-          searchKeys={['name', 'manager', 'displayId', 'country']}
+          searchKeys={['name', 'manager', 'displayId', 'country', ...AGENCY_ADMIN_SEARCH_KEYS]}
           searchPlaceholder="Search agencies…"
           filters={[
             { label: 'Status', options: ['Active', 'Inactive', 'Pending'], get: (r) => r.status },
           ]}
           columns={[
-            { key: 'name', header: 'Agency', sortable: true, render: (r) => <Person name={r.name} meta={`ID ${r.displayId}`} size="sm" /> },
+            { key: 'name', header: 'Agency', sortable: true, render: (r) => <Person name={r.name} src={r.avatar} meta={`ID ${r.displayId}`} size="sm" /> },
             { key: 'manager', header: 'Manager', render: (r) => r.manager === 'Unassigned' ? <span className="muted">Unassigned</span> : r.manager },
+            adminCol('subAdmin', 'Sub Admin'),
+            adminCol('countryAdmin', 'Country Admin'),
+            adminCol('globalAdmin', 'Global Admin'),
             numCol('hosts', 'Hosts'),
             { key: 'commission', header: 'Commission', align: 'right', render: (r) => `${r.commission}%` },
             { key: 'country', header: 'Region' },
@@ -154,6 +159,7 @@ function AgencyDetailBody({ data, onOpenHost }) {
 
       <Card title="Agency info" className="mt-16">
         <KV rows={[
+          ...(a.avatar_url ? [['Photo', <img src={a.avatar_url} alt="" width={56} height={56} style={{ borderRadius: 12, objectFit: 'cover' }} />]] : []),
           ['Agency ID', <span className="mono">{a.display_id}</span>],
           ['Manager', a.manager?.name || 'Unassigned'],
           ['Region', a.country],

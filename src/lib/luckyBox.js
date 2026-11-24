@@ -1,6 +1,9 @@
 import { supabase } from './supabase.js'
 import { shortId, fmtDate } from './admin.js'
 import { relativeTime } from './format.js'
+import { fetchAllPages } from './profileSearch.js'
+import { isMissingFunction } from './dbErrors.js'
+import { mapPerson, mapReward, NEEDS_DB_UPDATE } from './luckyBoxMonth.js'
 
 const unwrap = ({ data, error }) => { if (error) throw error; return data }
 
@@ -63,6 +66,22 @@ export async function listLuckyBoxHistory() {
     date: fmtDate(r.created_at),
     when: relativeTime(r.created_at),
   }))
+}
+
+/* ---------------------------------------------------------------- rewards by month (India time)
+   The Lucky Box page's "Rewards by month" card. One row per person who won in the month, and every win with its exact time (optionally of one person, by their app
+   User ID). Read in pages (the server returns at most 1000 rows per request). Until sabalive migration 20261124120000 is applied the error says so. */
+const monthRead = (name, args) => fetchAllPages((from, to) => supabase.rpc(name, args).range(from, to).then(({ data, error }) => {
+  if (error) throw isMissingFunction(error) ? new Error(`This needs the database update ${NEEDS_DB_UPDATE}, which has not been applied yet.`) : error
+  return data || []
+}))
+
+export async function listLuckyBoxMonthPeople(month) {
+  return (await monthRead('lucky_box_month_people', { p_month: month })).map(mapPerson)
+}
+
+export async function listLuckyBoxMonthRewards(month, displayId) {
+  return (await monthRead('lucky_box_month_rewards', { p_month: month, p_user: displayId ?? null })).map(mapReward)
 }
 
 /* Every live of the last 7 days with the Lucky Box outcome and, when it didn't open, why — the same rules the cron job

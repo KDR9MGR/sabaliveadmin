@@ -3,6 +3,9 @@ import EntityForm from './EntityForm.jsx'
 import { Drawer, useToast } from './ui.jsx'
 import { supabase } from '../lib/supabase.js'
 import { updateAgency } from '../lib/admin.js'
+import { uploadMedia } from '../lib/storage.js'
+import { AVATAR_ACCEPT } from '../lib/avatarRules.js'
+import { missesColumn } from '../lib/panelRules.js'
 import { getStaffProfile, updateStaffProfile, updateStaffCredentials, inviteStaff } from '../lib/accounts.js'
 import { scopeSubAdminOptions, transferAgency } from '../lib/country.js'
 
@@ -12,9 +15,17 @@ const STATUS_OPTS = [
   { value: 'inactive', label: 'Inactive' },
 ]
 
+async function readAgency(agencyId) {
+  const BASE = 'id, name, country, commission_percent, status, sub_admin_id'
+  // `avatar_url` (the agency's own photo, sabalive migration 20261124100000) is read when the database has it; before that the form has no photo box
+  const withPhoto = await supabase.from('agencies').select(`${BASE}, avatar_url`).eq('id', agencyId).maybeSingle()
+  if (withPhoto.error && missesColumn(withPhoto.error, 'avatar_url')) return supabase.from('agencies').select(BASE).eq('id', agencyId).maybeSingle()
+  return withPhoto
+}
+
 async function loadAgency(agencyId) {
   const [{ data: agency, error }, { data: mgrRows }, owners] = await Promise.all([
-    supabase.from('agencies').select('id, name, country, commission_percent, status, sub_admin_id').eq('id', agencyId).maybeSingle(),
+    readAgency(agencyId),
     supabase.from('staff_roles').select('user_id').eq('role', 'agency_manager').eq('agency_id', agencyId).limit(1),
     scopeSubAdminOptions().catch(() => []),
   ])
@@ -53,8 +64,10 @@ export default function EditAgency({ agency: row, onClose, onSaved }) {
     ? owners
     : [{ value: agency.sub_admin_id, label: 'Current owner' }, ...owners]
 
+  const hasPhoto = 'avatar_url' in agency
   const initial = {
     name: agency.name,
+    avatar_url: agency.avatar_url || '',
     country: agency.country || '',
     sub_admin: agency.sub_admin_id || '',
     commission_percent: agency.commission_percent,
@@ -69,7 +82,7 @@ export default function EditAgency({ agency: row, onClose, onSaved }) {
 
   const save = async (v) => {
     const changed = (k) => String(v[k] ?? '') !== String(initial[k] ?? '')
-    const agencyChanged = ['name', 'country', 'commission_percent', 'status'].some(changed)
+    const agencyChanged = ['name', 'country', 'commission_percent', 'status', ...(hasPhoto ? ['avatar_url'] : [])].some(changed)
     const ownerChanged = !!v.sub_admin && changed('sub_admin')
     const profileChanged = !!manager && ['full_name', 'username', 'phone'].some(changed)
     const newEmail = String(v.email || '').trim().toLowerCase()
@@ -100,6 +113,7 @@ export default function EditAgency({ agency: row, onClose, onSaved }) {
     if (agencyChanged) {
       await stage('agency details', () => updateAgency(agency.id, {
         name: v.name, commission_percent: v.commission_percent, status: v.status, country: v.country,
+        ...(hasPhoto ? { avatar_url: v.avatar_url || null } : {}),
       }))
     }
     if (ownerChanged) await stage('owner', () => transferAgency({ agencyId: agency.id, toSubAdmin: v.sub_admin }))
@@ -135,6 +149,8 @@ export default function EditAgency({ agency: row, onClose, onSaved }) {
       savedMessage="Agency updated"
       initial={initial}
       fields={[
+        ...(hasPhoto ? [{ name: 'avatar_url', label: 'Agency profile photo', type: 'image', full: true, clearable: true, accept: AVATAR_ACCEPT,
+          onUpload: (file) => uploadMedia('gift-assets', 'agencies', file), hint: 'JPG, PNG or WebP. Shown in the Agency list and the agency details.' }] : []),
         { name: 'name', label: 'Agency name', required: true },
         { name: 'country', label: 'Region' },
         { name: 'sub_admin', label: 'Owned by sub admin', type: 'select', options: ownerOpts },

@@ -25,8 +25,9 @@ export function StoreItems({ category }) {
   const meta = STORE_CATEGORIES[category]
   const toast = useToast()
   const { staffRole } = useAuth()
-  // frames can be locked: only a Super Admin or Master can lock / unlock, and only they can assign a locked one (sabalive migration 20261031100000)
-  const canLock = category === 'frame' && isMasterRole(staffRole?.role)
+  // every Store item (frames, Lucky ID tiers, entry effects, vehicles, room skins) can be locked: only a Super Admin or Master can lock / unlock, and only they can assign a locked one
+  // (sabalive migration 20261031100000: store_items.locked, enforced by the database for every category)
+  const canLock = isMasterRole(staffRole?.role)
   const { data: rows, loading, error, reload } = useAsyncData(() => listStoreItems(category), [category])
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState(null)
@@ -49,7 +50,7 @@ export function StoreItems({ category }) {
     { name: 'duration_days', label: 'Lasts (days)', type: 'number', required: true, hint: 'How long a purchase lasts; buying again extends it' },
     { name: 'sort_order', label: 'Order in the Store', type: 'number', hint: 'Lower numbers show first' },
     { name: 'status', label: 'Status', type: 'select', options: STATUS_OPTS },
-    ...(canLock ? [{ name: 'locked', label: 'Locked', type: 'toggle', hint: 'While locked, only a Super Admin or Master can assign this frame to a user. Other panels cannot.' }] : []),
+    ...(canLock ? [{ name: 'locked', label: 'Locked', type: 'toggle', hint: `While locked, only a Super Admin or Master can assign this ${meta.singular.toLowerCase()} to a user. Other panels cannot.` }] : []),
   ]
 
   const askDelete = async (r) => {

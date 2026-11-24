@@ -30,9 +30,10 @@ import {
   profileOptions,
   BADGE_STATUSES, FRAME_STATUSES, FRAME_UNLOCK_TYPES, LBF_SCOPES, LBF_PERIODS, LBF_STATUSES,
 } from '../../lib/gamification.js'
-import { getLuckyBoxConfig, updateLuckyBoxConfig, COOLDOWN_MODES, listLuckyBoxHistory, pullBackLuckyBox, listLuckyBoxLives, payLuckyBoxNow, listExtraLuckyBoxes, pullBackExtraLuckyBoxes, LB_RESULTS } from '../../lib/luckyBox.js'
+import { getLuckyBoxConfig, updateLuckyBoxConfig, COOLDOWN_MODES, listLuckyBoxLives, payLuckyBoxNow, listExtraLuckyBoxes, pullBackExtraLuckyBoxes, LB_RESULTS } from '../../lib/luckyBox.js'
 import { uploadMedia, UPLOAD_ACCEPT } from '../../lib/storage.js'
 import MediaPreview from '../../components/MediaPreview.jsx'
+import LuckyBoxMonth from './luckyBoxMonth.jsx'
 
 const gOpt = (v) => ({ value: v, label: v.split('_').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ') })
 
@@ -583,27 +584,13 @@ export function LuckyBoxExtras({ onDone }) {
 export function LuckyBox() {
   const toast = useToast()
   const { data: config, loading: configLoading, error: configError, reload: reloadConfig } = useAsyncData(getLuckyBoxConfig)
-  const { data: history, loading: historyLoading, error: historyError, reload: reloadHistory } = useAsyncData(listLuckyBoxHistory)
   const { data: lives, loading: livesLoading, error: livesError, reload: reloadLives } = useAsyncData(listLuckyBoxLives)
   const [form, setForm] = useState(null)
   const [busy, setBusy] = useState(false)
-  const [pulling, setPulling] = useState(null) // the win being confirmed for pull back
+  const [monthTick, setMonthTick] = useState(0) // bumps when something below changes the rewards, so the month card reads again
+  const reloadHistory = () => setMonthTick((t) => t + 1)
   const v = form || config || {}
   const set = (k, val) => setForm({ ...(form || config), [k]: val })
-
-  const pullBack = async () => {
-    setBusy(true)
-    try {
-      await pullBackLuckyBox(pulling.id)
-      toast(`${pulling.diamonds} diamonds pulled back from ${pulling.user}`)
-      setPulling(null)
-      reloadHistory()
-    } catch (e) {
-      toast(e.message || 'Could not pull back')
-    } finally {
-      setBusy(false)
-    }
-  }
 
   const save = async () => {
     setBusy(true)
@@ -657,37 +644,7 @@ export function LuckyBox() {
       </Card>
       <LuckyBoxLives lives={lives} loading={livesLoading} error={livesError} reload={reloadLives} duration={v.duration_minutes} reward={v.reward_diamonds} onPaid={() => { reloadLives(); reloadHistory() }} />
       <LuckyBoxExtras onDone={reloadHistory} />
-      <Card title="Reward history" sub="Every Lucky Box win so far.">
-        <AsyncView loading={historyLoading} error={historyError} reload={reloadHistory}>
-          <DataTable
-            rows={history || []}
-            searchKeys={['user', 'username', 'displayId']}
-            columns={[
-              personCol('user', 'username'),
-              { key: 'displayId', header: 'User ID', render: (r) => <span className="mono muted">{r.displayId}</span> },
-              numCol('diamonds', 'Diamonds'),
-              { key: 'streamIdShort', header: 'Stream', render: (r) => <span className="mono muted">{r.streamIdShort}</span> },
-              { key: 'date', header: 'Won', sortable: true },
-              { key: 'pulledBack', header: 'Status', render: (r) => (r.pulledBack ? <StatusBadge value="Pulled back" /> : <span className="muted">Paid</span>) },
-            ]}
-            rowActions={(r) => (r.pulledBack ? [] : [
-              { label: 'Pull back', icon: 'refresh', onClick: () => setPulling(r) },
-            ])}
-            emptyText="No Lucky Box rewards granted yet."
-          />
-        </AsyncView>
-      </Card>
-      {pulling && (
-        <ConfirmDialog
-          title={`Pull back ${pulling.diamonds} diamonds from ${pulling.user}?`}
-          danger
-          busy={busy}
-          confirmLabel="Pull back"
-          message="The diamonds are taken out of the host's wallet again and the host is told. It only works while they still have them, and it can be done once per win. The same live is not paid a second time."
-          onConfirm={pullBack}
-          onClose={() => setPulling(null)}
-        />
-      )}
+      <LuckyBoxMonth reloadKey={monthTick} onChanged={reloadLives} />
     </>
   )
 }
