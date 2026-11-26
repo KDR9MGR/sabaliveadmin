@@ -135,7 +135,7 @@ export const LOWER_ROLE_GRANTS = {
   manage_infra: { roles: ALL_LOWER, gives: 'System overview, Infrastructure, Integrations, Backups' },
   manage_system: { roles: ALL_LOWER, gives: 'System Management' },
   view_audit: { roles: ALL_LOWER, gives: 'Audit logs and Security' },
-  monitor_lives: { roles: ALL_LOWER, gives: 'Live Monitor: watch any live without being seen' },
+  monitor_lives: { roles: ALL_LOWER, gives: 'Live Monitor: watch any live without being seen, and the Stream Test (Agora against MS cloud speed)' },
   export_data: { roles: ALL_LOWER, gives: 'Nothing to open yet for this role' },
   impersonate: { roles: ALL_LOWER, gives: 'Nothing to open yet (no feature behind this switch)' },
 }
@@ -160,7 +160,7 @@ export const GRANT_PAGES = {
   manage_admins: ['/admin/admins'],
   edit_config: ['/admin/config'],
   manage_system: ['/admin/system'],
-  monitor_lives: ['/admin/live-monitor'],
+  monitor_lives: ['/admin/live-monitor', '/admin/stream-test'],
   view_audit: ['/super/audit', '/super/security'],
   manage_infra: ['/super/system', '/super/infrastructure', '/super/integrations', '/super/backups'],
 }

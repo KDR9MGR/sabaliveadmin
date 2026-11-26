@@ -28,6 +28,7 @@ import { Bans } from './pages/master/bans.jsx'
 import { RevokedUsers } from './pages/master/revoked.jsx'
 import { Maintenance } from './pages/maintenance.jsx'
 import { LiveMonitor } from './pages/liveMonitor.jsx'
+import { StreamTest } from './pages/streamTest.jsx'
 import { GhostIds } from './pages/ghosts.jsx'
 import { Levels } from './pages/master/levels.jsx'
 import { CoinSellers } from './pages/master/coinSellers.jsx'
@@ -193,6 +194,7 @@ export default function App() {
             </Route>
             <Route element={<RequireCap cap="monitor_lives" />}>
               <Route path="live-monitor" element={<LiveMonitor />} />
+              <Route path="stream-test" element={<StreamTest />} />
             </Route>
             <Route element={<RequireCap cap="manage_levels" />}>
               <Route path="levels" element={<Levels />} />
@@ -296,6 +298,7 @@ export default function App() {
             <Route path="users" element={<SuperUsers />} />
             <Route path="maintenance" element={<Maintenance />} />
             <Route path="live-monitor" element={<LiveMonitor root="Monitoring" />} />
+            <Route path="stream-test" element={<StreamTest root="Monitoring" />} />
             <Route path="ghosts" element={<GhostIds />} />
             <Route path="support" element={<Support />} />
             <Route path="tags" element={<Tags />} />

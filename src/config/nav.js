@@ -122,6 +122,7 @@ export const NAV = {
     { section: 'Platform', items: [
       { label: 'Live Requests', icon: 'radio', cap: 'manage_live_requests', to: '/admin/live' },
       { label: 'Live Monitor', icon: 'eye', cap: 'monitor_lives', to: '/admin/live-monitor' },
+      { label: 'Stream Test', icon: 'activity', cap: 'monitor_lives', to: '/admin/stream-test' },
       { label: 'Levels', icon: 'award', cap: 'manage_levels', to: '/admin/levels' },
       { label: 'Support', icon: 'mail', cap: 'manage_support', to: '/admin/support' },
       { label: 'Lucky Box', icon: 'gift', cap: 'manage_lucky_box', to: '/admin/lucky-box' },
@@ -232,6 +233,7 @@ export const NAV = {
     ]},
     { section: 'Monitoring', items: [
       { label: 'Live Monitor', icon: 'eye', to: '/super/live-monitor' },
+      { label: 'Stream Test', icon: 'activity', to: '/super/stream-test' },
       { label: 'Ghost IDs', icon: 'eye', to: '/super/ghosts' },
       { label: 'Leaderboards', icon: 'trophy', to: '/super/rankings' },
     ]},
