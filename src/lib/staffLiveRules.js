@@ -1,0 +1,86 @@
+/* Pure rules of the Master panel's "Go live" and "Featured lives" (sabalive migration 20261129100000). No browser, no database: tested in staffLiveRules.test.js.
+   The app lists featured lives first, in the order typed here (1 = the very top), then the rest by viewers; featuredFirst() is the SAME order (lib/state/live_streams_controller.dart). */
+
+export const MAX_TITLE = 80
+export const MAX_RANK = 999
+
+/* null when the form can start a live, else the sentence to show. */
+export function checkLiveForm({ hostId, title }) {
+  if (!hostId) return 'Choose the host account that goes live.'
+  const t = String(title || '').trim()
+  if (!t) return 'Give the live a title.'
+  if (t.length > MAX_TITLE) return `The title can be ${MAX_TITLE} characters at most.`
+  return null
+}
+
+/* The order of the app's live list: featured first (rank 1, 2, 3 ...), then the rest. Within each group: the most watched first, then the newest. Does not change `rows`. */
+export function featuredFirst(rows) {
+  const rank = (r) => (Number.isInteger(r.featuredRank) ? r.featuredRank : Infinity)
+  return [...rows].sort((a, b) => {
+    const byRank = rank(a) === rank(b) ? 0 : rank(a) < rank(b) ? -1 : 1
+    if (byRank) return byRank
+    const byViews = (b.viewers || 0) - (a.viewers || 0)
+    if (byViews) return byViews
+    return String(b.startedAt || '').localeCompare(String(a.startedAt || ''))
+  })
+}
+
+/* The featured lives in their order (a rank ties are broken the way the app breaks them). */
+export function featuredList(rows) {
+  return featuredFirst(rows).filter((r) => Number.isInteger(r.featuredRank))
+}
+
+/* What a change of the featured order does. `action`: 'top' (to rank 1), 'end' (after all the others), 'up', 'down', 'remove'. Returns the new ranks the database must be told, only
+   for the lives whose rank changes: [{ id, rank }] with rank null = take it off the list. The featured lives are always renumbered 1, 2, 3 ... so the order stays clean. */
+export function reorderFeatured(rows, id, action) {
+  const current = featuredList(rows).map((r) => r.id)
+  const was = new Map(rows.map((r) => [r.id, Number.isInteger(r.featuredRank) ? r.featuredRank : null]))
+  let next = current.filter((x) => x !== id)
+  const at = current.indexOf(id)
+  if (action === 'top') next = [id, ...next]
+  else if (action === 'end') next = [...next, id]
+  else if (action === 'up' && at >= 0) next.splice(Math.max(at - 1, 0), 0, id)
+  else if (action === 'down' && at >= 0) next.splice(Math.min(at + 1, next.length), 0, id)
+  else if (action === 'remove') { /* the live is left out of `next` */ }
+  else return []
+  if (next.length > MAX_RANK) next = next.slice(0, MAX_RANK)
+  const changes = []
+  next.forEach((x, i) => { if (was.get(x) !== i + 1) changes.push({ id: x, rank: i + 1 }) })
+  if (action === 'remove' && was.get(id) !== null && was.get(id) !== undefined) changes.push({ id, rank: null })
+  return changes
+}
+
+/* "Featured · #1" or "" */
+export const rankLabel = (rank) => (Number.isInteger(rank) ? `Featured · #${rank}` : '')
+
+/* How long a live has been running: "42 s", "7 min", "1 h 05 min". */
+export function sinceLabel(startedAt, nowMs = Date.now()) {
+  const t = new Date(startedAt).getTime()
+  if (!Number.isFinite(t)) return '—'
+  const s = Math.max(0, Math.round((nowMs - t) / 1000))
+  if (s < 60) return `${s} s`
+  const m = Math.floor(s / 60)
+  if (m < 60) return `${m} min`
+  return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`
+}
+
+/* A database / function error as a sentence. The two "not installed yet" cases say which update is missing. */
+export function liveErrorText(e) {
+  const m = String(e?.message || e || '')
+  if (/admin_start_live|admin_set_live_featured|admin_heartbeat_live|staff_live_publish_host|staff_live_sessions|featured_rank|schema cache|does not exist/i.test(m) && /could not find|does not exist|schema cache|PGRST20\d/i.test(m)) {
+    return 'This needs the database update 20261129100000 (Go live and Featured lives), which has not been applied to this project yet.'
+  }
+  if (/staff-live-token/i.test(m) && /(not found|404|failed to send|FunctionsFetchError|Relay)/i.test(m)) {
+    return 'The "staff-live-token" function is not deployed on this project yet.'
+  }
+  return m || 'Something went wrong.'
+}
+
+/* The camera and microphone: what the browser says when it refuses, as a sentence. */
+export function mediaErrorText(e) {
+  const name = e?.name || ''
+  if (name === 'NotAllowedError' || name === 'SecurityError') return 'The browser did not allow the camera or microphone. Allow them for this site (the lock icon in the address bar) and try again.'
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'No camera or microphone was found on this device.'
+  if (name === 'NotReadableError') return 'The camera or microphone is being used by another program. Close it and try again.'
+  return e?.message || 'Could not start the camera and microphone.'
+}

@@ -140,6 +140,19 @@ steps to turn it on and the known limits), so the panel needed almost nothing: `
 - **Diamond reset at 05:00 India time**: the automatic monthly reset's cron moved from 00:05 to 05:00 IST (`30 23 * * *` UTC, sabalive `20261124110000`; the function and the chosen day are unchanged, it still resets the month before, once per kind). `nextAutoRun` / the card say "05:00 India time"; tests updated. It does not switch the automatic reset on.
 - **Lucky Box rewards by month** (`pages/master/luckyBoxMonth.jsx`, replaces the old "newest 500 wins" card on the Lucky Box page): pick an India month (last 12), tiles (people / wins / diamonds won / pulled back / net kept), **By person** (click a person for their wins) and **Every reward** (date, exact time in IST, diamonds, live, Paid / Pulled back, Pull back action), search, Excel / CSV export. Data: `lucky_box_month_people` / `lucky_box_month_rewards` (sabalive `20261124120000`, gate `staff_can('manage_lucky_box')`, read in pages by `lib/luckyBox.js`); pure rules (month list, IST date / time, totals, export columns) in `lib/luckyBoxMonth.js` (tested). The card says it needs the database update while the functions are missing. A win pulled back in a LATER month still shows as pulled back in its own month.
 
+## Go Live and Featured lives (2026-11-29; needs sabalive migration `20261129100000` and the `staff-live-token` Edge Function)
+`pages/master/goLive.jsx` at `/admin/go-live` (Platform -> Go Live) and `/super/go-live` (Monitoring -> Go Live), Master and Super Admin only (no permission key: the database checks `is_admin_or_above()` itself). Two cards:
+**Start a live** (pick a host account with the live search, a title, turn on this device's camera + microphone, Go live; the page shows the picture first, asks to confirm, then calls `admin_start_live`, `staff-live-token` and publishes to MS cloud with
+`livekit-client` as the Stream Test does; heartbeat every 20 s, viewer count, mic / camera mute, End live; closing the page ends the live) and **Lives right now** (every running live with its host, viewers, server, "Started from" Panel / App,
+and a Feature / Move / Remove menu; refreshes every 15 s). Pure rules in `lib/staffLiveRules.js` (tested: form check, the app's list order `featuredFirst`, `reorderFeatured`, labels, error sentences), database and function calls in `lib/staffLive.js`,
+camera and LiveKit in `lib/staffLivePublisher.js` (portrait 720 x 1280 asked for; a laptop camera gives landscape and the page says so). It is the HOST's live (followers notified, gifts to the host, live hours count). Featuring only changes the
+app's list in a build that has the featured order; the page says so. Checked with a fake camera and fake network in the browser pane (preview, host search, confirm, the "function not deployed" path, the table, the rank calls); NOT run with a real
+camera or against a real MS cloud room. Details and the database side: `sabalive/CLAUDE.md` "Go live from the Master panel".
+
+## Salary page opens on the current month (2026-11-29)
+`components/SalaryReport.jsx` starts on the month in progress (a live preview; Assign Salary Payment stays disabled until a month has ended) and has **This month / Last month** buttons next to the month box. The By-month table already listed the current month
+("In progress"). The By-month timeout itself was fixed in the database (sabalive `20261128100000`).
+
 ## Environment switch (production <-> staging)
 `src/lib/environments.js` picks the Supabase project; `components/EnvironmentSwitch.jsx` is the top-bar pill (Master and
 Super Admin only), the orange STAGING strip and the sign-in notice. A normal build is "home = production" and gets the switch

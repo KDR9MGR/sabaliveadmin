@@ -35,6 +35,7 @@ import { CoinSellers } from './pages/master/coinSellers.jsx'
 import { Support } from './pages/master/support.jsx'
 import { Tags } from './pages/master/tags.jsx'
 import { VipProducts } from './pages/master/vip.jsx'
+import { GoLive } from './pages/master/goLive.jsx'
 import { AllCoinTransfers } from './pages/master/allTransfers.jsx'
 import { LuckyIds } from './pages/master/luckyIds.jsx'
 import { StoreItems, LiveEmojis } from './pages/master/store.jsx'
@@ -217,6 +218,8 @@ export default function App() {
             </Route>
             {/* VIP Products: Master only here (the database lets only a Master or Super Admin save), no permission switch */}
             <Route path="vip" element={<VipProducts />} />
+            {/* Go Live + featured lives: Master only here (the database lets only a Master or Super Admin start or feature a live), no permission switch */}
+            <Route path="go-live" element={<GoLive />} />
             {/* All Coin Transfers: every transfer and grant between all panels; Master and Super Admin only (the page also checks the role) */}
             <Route path="coins/all-transfers" element={<AllCoinTransfers />} />
             <Route element={<RequireCap cap="manage_leaderboard_frame" />}>
@@ -299,6 +302,7 @@ export default function App() {
             <Route path="maintenance" element={<Maintenance />} />
             <Route path="live-monitor" element={<LiveMonitor root="Monitoring" />} />
             <Route path="stream-test" element={<StreamTest root="Monitoring" />} />
+            <Route path="go-live" element={<GoLive root="Monitoring" />} />
             <Route path="ghosts" element={<GhostIds />} />
             <Route path="support" element={<Support />} />
             <Route path="tags" element={<Tags />} />
