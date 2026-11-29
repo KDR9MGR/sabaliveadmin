@@ -42,7 +42,7 @@ export const exportPayslips = (format, rows) =>
    be assigned, a host never gets two payslips for one month, and blocked (banned / not active) hosts are skipped by the database. */
 export function SalaryReport({ agencyId: fixedAgency, onAssigned }) {
   const toast = useToast()
-  const [month, setMonth] = useState(istMonth(-1))
+  const [month, setMonth] = useState(istMonth(0)) // opens on the month in progress (a live preview); "Last month" is one click away for Assign Salary Payment
   const [agency, setAgency] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -98,6 +98,10 @@ export function SalaryReport({ agencyId: fixedAgency, onAssigned }) {
               <div className="field" style={{ marginBottom: 0 }}>
                 <label>Month</label>
                 <input className="input" type="month" value={month} max={istMonth(0)} onChange={(e) => e.target.value && setMonth(e.target.value)} />
+              </div>
+              <div className="pill-tabs" role="group" aria-label="Quick month">
+                <button type="button" className={month === istMonth(0) ? 'active' : ''} onClick={() => setMonth(istMonth(0))}>This month</button>
+                <button type="button" className={month === istMonth(-1) ? 'active' : ''} onClick={() => setMonth(istMonth(-1))}>Last month</button>
               </div>
               {!fixedAgency && (
                 <div className="field" style={{ marginBottom: 0, minWidth: 280 }}>
