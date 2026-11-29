@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { checkLiveForm, featuredFirst, featuredList, reorderFeatured, rankLabel, sinceLabel, liveErrorText, mediaErrorText, MAX_TITLE } from './staffLiveRules.js'
+import {
+  checkLiveForm, featuredFirst, featuredList, reorderFeatured, rankLabel, sinceLabel, liveErrorText, mediaErrorText, MAX_TITLE,
+  LIVE_KINDS, isLiveKind, modeLabel, isMissingFunctionError, peakLevel,
+} from './staffLiveRules.js'
 
 const L = (id, featuredRank, viewers = 0, startedAt = '2026-11-29T10:00:00Z') => ({ id, featuredRank, viewers, startedAt })
 
@@ -66,4 +69,61 @@ test('errors become sentences, the missing-update cases say what is missing', ()
   assert.match(mediaErrorText({ name: 'NotFoundError' }), /No camera/)
   assert.match(mediaErrorText({ name: 'NotReadableError' }), /another program/)
   assert.equal(mediaErrorText({ message: 'odd' }), 'odd')
+})
+
+test('the two live kinds the panel offers: video and audio', () => {
+  assert.deepEqual(LIVE_KINDS.map((k) => k.value), ['video', 'audio'])
+  assert.deepEqual(LIVE_KINDS.map((k) => k.label), ['Video live', 'Audio live'])
+  assert.equal(isLiveKind('video'), true)
+  assert.equal(isLiveKind('audio'), true)
+  for (const bad of ['pk', '', 'Video', null, undefined, 7]) assert.equal(isLiveKind(bad), false)
+})
+
+test('the form checks the live kind only when one is given, and before the other fields', () => {
+  assert.equal(checkLiveForm({ hostId: 'h', title: 'x', kind: 'audio' }), null)
+  assert.equal(checkLiveForm({ hostId: 'h', title: 'x', kind: 'video' }), null)
+  assert.equal(checkLiveForm({ hostId: 'h', title: 'x' }), null, 'no kind given: unchanged from before')
+  assert.equal(checkLiveForm({ hostId: 'h', title: 'x', kind: 'pk' }), 'Choose a video live or an audio live.')
+  assert.equal(checkLiveForm({ hostId: '', title: '', kind: 'audio' }), 'Choose the host account that goes live.')
+})
+
+test('the Type column names the mode', () => {
+  assert.equal(modeLabel('audio'), 'Audio')
+  assert.equal(modeLabel('video'), 'Video')
+  assert.equal(modeLabel('pk'), 'PK')
+  assert.equal(modeLabel(undefined), 'Video')
+})
+
+test('a missing audio start function says which update is missing; other refusals are shown as they are', () => {
+  const missing = { code: 'PGRST202', message: 'Could not find the function public.admin_start_live_v2(p_host, p_mode, p_title) in the schema cache' }
+  assert.match(liveErrorText(missing), /20261130100000/)
+  assert.match(liveErrorText(missing), /video live can still be started/)
+  assert.doesNotMatch(liveErrorText(missing), /20261129100000/, 'not the first update\'s message')
+  assert.equal(liveErrorText({ message: 'This account is already live' }), 'This account is already live')
+  assert.equal(liveErrorText({ message: 'Choose a video live or an audio live' }), 'Choose a video live or an audio live')
+  // the first version's message is unchanged
+  assert.match(liveErrorText({ code: 'PGRST202', message: 'Could not find the function public.admin_start_live(p_host, p_title) in the schema cache' }), /20261129100000/)
+})
+
+test('only "the function does not exist" lets a video live fall back to the first version', () => {
+  assert.equal(isMissingFunctionError({ code: 'PGRST202', message: 'x' }), true)
+  assert.equal(isMissingFunctionError({ message: 'Could not find the function public.admin_start_live_v2 in the schema cache' }), true)
+  assert.equal(isMissingFunctionError({ message: 'This account is already live' }), false)
+  assert.equal(isMissingFunctionError({ code: '42501', message: 'permission denied for function admin_start_live_v2' }), false)
+  assert.equal(isMissingFunctionError({ message: 'Only a Master or Super Admin can start a live from the panel' }), false)
+  assert.equal(isMissingFunctionError(null), false)
+})
+
+test('the microphone level: silence is 0, speech moves it, a loud sound fills the bar', () => {
+  assert.equal(peakLevel(new Uint8Array(512).fill(128)), 0)
+  assert.equal(peakLevel(new Uint8Array(0)), 0)
+  assert.equal(peakLevel(undefined), 0)
+  const speech = new Uint8Array(512).fill(128); speech[10] = 128 + 32; speech[11] = 128 - 8
+  assert.equal(peakLevel(speech), 0.5)
+  const loud = new Uint8Array(512).fill(128); loud[3] = 255
+  assert.equal(peakLevel(loud), 1)
+  const full = new Uint8Array(512).fill(128); full[3] = 128 + 64
+  assert.equal(peakLevel(full), 1, 'half of the range is already a full bar')
+  const quietNegative = new Uint8Array(512).fill(128); quietNegative[0] = 112
+  assert.equal(peakLevel(quietNegative), 0.25, 'a dip below silence counts as much as a peak above it')
 })

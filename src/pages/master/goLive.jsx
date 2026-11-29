@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { PageHeader, Card, Button, Badge, ConfirmDialog, useToast } from '../../components/ui.jsx'
+import { PageHeader, Card, Button, Badge, ConfirmDialog, PillTabs, useToast } from '../../components/ui.jsx'
 import Icon from '../../components/Icon.jsx'
 import UserPicker from '../../components/UserPicker.jsx'
 import DataTable from '../../components/DataTable.jsx'
@@ -8,11 +8,11 @@ import { num } from '../../data/util.js'
 import {
   startStaffLive, staffLiveHeartbeat, endLiveNow, fetchStaffLiveToken, listRunningLives, readLive, changeFeaturedOrder,
 } from '../../lib/staffLive.js'
-import { openCamera, stopStream, listDevices, startBroadcast } from '../../lib/staffLivePublisher.js'
-import { checkLiveForm, featuredFirst, rankLabel, sinceLabel, liveErrorText, mediaErrorText, MAX_TITLE } from '../../lib/staffLiveRules.js'
+import { openCamera, stopStream, listDevices, startBroadcast, watchMicLevel } from '../../lib/staffLivePublisher.js'
+import { checkLiveForm, featuredFirst, rankLabel, sinceLabel, liveErrorText, mediaErrorText, modeLabel, LIVE_KINDS, MAX_TITLE } from '../../lib/staffLiveRules.js'
 
 /* Master / Super Admin -> Go Live.
-   1. "Start a live": pick a host account and a title, turn on this device's camera and microphone, press Go live. It is a REAL live on MS cloud: every phone lists it, joins it, chats and
+   1. "Start a live": pick a live type (video or audio), a host account and a title, turn on this device's camera and microphone (just the microphone for an audio live), press Go live. It is a REAL live on MS cloud: every phone lists it, joins it, chats and
       gifts in it like any other live (the database row is made by admin_start_live; the panel sends the picture with a publisher token from the `staff-live-token` function).
       It is the HOST's live: the host's followers get the usual "is live" notice, gifts go to the host account and its live hours count. Keep this page open while on air: closing it ends the live.
    2. "Lives right now": every running live, with Feature / Move / Remove. Featured lives come first in the app's list (rank 1 at the very top), then the rest by viewers.
@@ -44,6 +44,8 @@ function StartLiveCard() {
   const toast = useToast()
   const [host, setHost] = useState('')
   const [title, setTitle] = useState('')
+  const [kind, setKind] = useState('video')                // video | audio (an audio room: microphone only)
+  const [level, setLevel] = useState(0)                    // how loud the microphone is, 0..1 (audio lives show it)
   const [stream, setStream] = useState(null)             // the camera + microphone being previewed / broadcast
   const [devices, setDevices] = useState({ cameras: [], mics: [] })
   const [cameraId, setCameraId] = useState('')
@@ -62,20 +64,27 @@ function StartLiveCard() {
   const liveRef = useRef(null)
   const streamRef = useRef(null)
 
-  useEffect(() => { if (videoRef.current) videoRef.current.srcObject = stream || null }, [stream])
+  useEffect(() => { if (videoRef.current) videoRef.current.srcObject = stream || null }, [stream, kind])
   useEffect(() => { streamRef.current = stream }, [stream])
+  // an audio live shows how loud the microphone is, so you can see it hears you before anything goes out
+  useEffect(() => {
+    if (kind !== 'audio' || !stream) { setLevel(0); return undefined }
+    const stop = watchMicLevel(stream, setLevel)
+    return () => { stop(); setLevel(0) }
+  }, [kind, stream])
 
-  const formError = checkLiveForm({ hostId: host, title })
+  const isAudio = kind === 'audio'
+  const formError = checkLiveForm({ hostId: host, title, kind })
   const cameraInfo = useMemo(() => {
-    const s = stream?.getVideoTracks()[0]?.getSettings?.()
+    const s = isAudio ? null : stream?.getVideoTracks()[0]?.getSettings?.()
     return s?.width && s?.height ? `${s.width} × ${s.height}${s.width > s.height ? ' (landscape: the app will crop it to fit the phone screen)' : ''}` : ''
-  }, [stream])
+  }, [stream, isAudio])
 
   const turnOnCamera = useCallback(async (opts = {}) => {
     setMediaError('')
     try {
       stopStream(streamRef.current)
-      const s = await openCamera({ videoDeviceId: opts.cameraId, audioDeviceId: opts.micId })
+      const s = await openCamera({ videoDeviceId: opts.cameraId, audioDeviceId: opts.micId, audioOnly: (opts.kind ?? kind) === 'audio' })
       setStream(s)
       setDevices(await listDevices())
       setCameraId(s.getVideoTracks()[0]?.getSettings?.().deviceId || '')
@@ -84,9 +93,16 @@ function StartLiveCard() {
       setStream(null)
       setMediaError(mediaErrorText(e))
     }
-  }, [])
+  }, [kind])
 
   const turnOffCamera = () => { stopStream(streamRef.current); setStream(null) }
+
+  // changing the live type while the camera / microphone is on opens it again the right way (no camera for an audio live)
+  const changeKind = (next) => {
+    if (next === kind) return
+    setKind(next)
+    if (streamRef.current) turnOnCamera({ kind: next, micId })
+  }
 
   /* on air: the heartbeat that keeps the live from being ended as stale, the viewer count, the clock */
   useEffect(() => {
@@ -118,10 +134,10 @@ function StartLiveCard() {
     setPhase('starting')
     let id = null
     try {
-      id = await startStaffLive(host, title)
+      id = await startStaffLive(host, title, kind)
       const tok = await fetchStaffLiveToken(id)
       ctlRef.current = await startBroadcast({ url: tok.url, token: tok.token, stream, onState: setLink })
-      const info = { id, hostLabel: hostLabels.get(host) || 'the host account', title: title.trim(), startedAt: new Date().toISOString() }
+      const info = { id, kind, hostLabel: hostLabels.get(host) || 'the host account', title: title.trim(), startedAt: new Date().toISOString() }
       liveRef.current = info
       setLive(info); setLink('live'); setViewers(0); setMicOn(true); setCamOn(true); setPhase('live')
     } catch (e) {
@@ -141,6 +157,7 @@ function StartLiveCard() {
     if (current && callEnd) { try { await endLiveNow(current.id) } catch (e) { toast(liveErrorText(e)) } }
     liveRef.current = null
     setLive(null)
+    setHost('')       // the host box comes back empty (its search field does not remember the last pick), so a new live always asks for its host again
     setPhase('idle')
   }
 
@@ -154,11 +171,22 @@ function StartLiveCard() {
     <Card
       className="mb-16"
       title="Start a live"
-      sub="A real live, started from this device's camera and microphone for a host account you choose. It shows in the app like any other live."
+      sub="A real video or audio live, started from this device for a host account you choose. It shows in the app like any other live."
     >
       <div className="card__body">
         <div className="hint" style={{ marginBottom: 14 }}>
           It is that host account's live: its followers are told it is live, gifts sent in it go to that account and its live hours count. Closing this page ends the live.
+        </div>
+        <div className="field" style={{ marginBottom: 14 }}>
+          <label>Live type</label>
+          <div style={onAir || busy ? { pointerEvents: 'none', opacity: 0.6, display: 'inline-block' } : { display: 'inline-block' }}>
+            <PillTabs tabs={LIVE_KINDS} value={onAir ? live?.kind || kind : kind} onChange={changeKind} />
+          </div>
+          <div className="muted" style={{ fontSize: 12.5, marginTop: 6 }}>
+            {(onAir ? live?.kind || kind : kind) === 'audio'
+              ? 'An audio room: only the microphone goes out, and the app opens it as an audio room with 8 seats.'
+              : 'A video live: this device\'s camera and microphone go out.'}
+          </div>
         </div>
         <div className="form-grid">
           <div className="field">
@@ -178,11 +206,24 @@ function StartLiveCard() {
         <div className="hstack wrap" style={{ gap: 18, alignItems: 'flex-start', marginTop: 14 }}>
           <div>
             <div style={{ width: 216, height: 384, background: '#0b0c10', borderRadius: 12, overflow: 'hidden', position: 'relative' }}>
-              <video ref={videoRef} autoPlay muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover', transform: 'scaleX(-1)' }} />
-              {!stream && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: '#9aa0aa', fontSize: 13, textAlign: 'center', padding: 14 }}>Camera is off</div>}
-              {onAir && <span style={{ position: 'absolute', top: 10, left: 10 }}><Badge tone={link === 'live' ? 'danger' : 'warning'}>{link === 'live' ? '● ON AIR' : link === 'reconnecting' ? 'Reconnecting…' : 'Connection lost'}</Badge></span>}
+              {isAudio ? (
+                <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: '#c9ced8', textAlign: 'center', padding: 18 }} data-testid="audio-preview">
+                  <div>
+                    <Icon name="radio" size={44} />
+                    <div style={{ fontSize: 14, fontWeight: 600, marginTop: 10 }}>Audio live</div>
+                    <div style={{ fontSize: 12.5, color: '#9aa0aa', marginTop: 4 }}>{stream ? (micOn ? 'Speak: the bar moves when the microphone hears you' : 'Microphone muted') : 'Microphone is off'}</div>
+                    <div style={{ height: 8, background: '#23262e', borderRadius: 4, marginTop: 16, overflow: 'hidden' }} aria-label="Microphone level">
+                      <div style={{ height: '100%', width: `${Math.round((micOn ? level : 0) * 100)}%`, background: level > 0.85 ? '#e0a100' : '#2ecc71', transition: 'width 80ms linear' }} />
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <video ref={videoRef} autoPlay muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover', transform: 'scaleX(-1)' }} />
+              )}
+              {!stream && !isAudio && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: '#9aa0aa', fontSize: 13, textAlign: 'center', padding: 14 }}>Camera is off</div>}
+              {onAir && <span style={{ position: 'absolute', top: 10, left: 10 }}><Badge tone={link === 'live' ? 'danger' : 'warning'}>{link === 'live' ? (isAudio ? '● ON AIR · AUDIO' : '● ON AIR') : link === 'reconnecting' ? 'Reconnecting…' : 'Connection lost'}</Badge></span>}
             </div>
-            {cameraInfo && <div className="muted" style={{ fontSize: 12, marginTop: 6, maxWidth: 216 }}>Camera: {cameraInfo}</div>}
+            {cameraInfo && !isAudio && <div className="muted" style={{ fontSize: 12, marginTop: 6, maxWidth: 216 }}>Camera: {cameraInfo}</div>}
           </div>
 
           <div style={{ flex: 1, minWidth: 260 }}>
@@ -190,21 +231,23 @@ function StartLiveCard() {
               <>
                 <div className="hstack wrap" style={{ gap: 10, marginBottom: 12 }}>
                   {!stream
-                    ? <Button variant="primary" icon="video" onClick={() => turnOnCamera()} disabled={busy}>Turn on camera and microphone</Button>
+                    ? <Button variant="primary" icon={isAudio ? 'radio' : 'video'} onClick={() => turnOnCamera()} disabled={busy}>{isAudio ? 'Turn on microphone' : 'Turn on camera and microphone'}</Button>
                     : <Button icon="x" onClick={turnOffCamera} disabled={busy}>Turn off</Button>}
                 </div>
                 {mediaError && <div className="hint" style={{ color: 'var(--danger, #c0392b)', marginBottom: 10 }}>{mediaError}</div>}
                 {stream && (
                   <div className="form-grid" style={{ marginBottom: 12 }}>
+                    {!isAudio && (
                     <div className="field">
                       <label>Camera</label>
                       <select className="input" value={cameraId} onChange={(e) => { setCameraId(e.target.value); turnOnCamera({ cameraId: e.target.value, micId }) }}>
                         {devices.cameras.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
                       </select>
                     </div>
+                    )}
                     <div className="field">
                       <label>Microphone</label>
-                      <select className="input" value={micId} onChange={(e) => { setMicId(e.target.value); turnOnCamera({ cameraId, micId: e.target.value }) }}>
+                      <select className="input" value={micId} onChange={(e) => { setMicId(e.target.value); turnOnCamera({ cameraId: isAudio ? undefined : cameraId, micId: e.target.value }) }}>
                         {devices.mics.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
                       </select>
                     </div>
@@ -214,7 +257,7 @@ function StartLiveCard() {
                   {phase === 'starting' ? 'Starting…' : 'Go live'}
                 </Button>
                 {stream && formError && <div className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>{formError}</div>}
-                {!stream && <div className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>Turn on the camera first: the page asks the browser's permission and shows the picture here before anything goes out.</div>}
+                {!stream && <div className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>{isAudio ? 'Turn on the microphone first: the page asks the browser\'s permission and shows the level here before anything goes out.' : 'Turn on the camera first: the page asks the browser\'s permission and shows the picture here before anything goes out.'}</div>}
               </>
             )}
 
@@ -233,7 +276,7 @@ function StartLiveCard() {
                 )}
                 <div className="hstack wrap" style={{ gap: 10 }}>
                   <Button icon={micOn ? 'check' : 'x'} onClick={toggleMic} disabled={phase === 'ending'}>{micOn ? 'Microphone on' : 'Microphone muted'}</Button>
-                  <Button icon={camOn ? 'eye' : 'x'} onClick={toggleCam} disabled={phase === 'ending'}>{camOn ? 'Camera on' : 'Camera paused'}</Button>
+                  {!isAudio && <Button icon={camOn ? 'eye' : 'x'} onClick={toggleCam} disabled={phase === 'ending'}>{camOn ? 'Camera on' : 'Camera paused'}</Button>}
                   <Button variant="danger" icon="xCircle" onClick={() => finish(true)} disabled={phase === 'ending'}>{phase === 'ending' ? 'Ending…' : 'End live'}</Button>
                 </div>
                 <div className="muted" style={{ fontSize: 12.5, marginTop: 12 }}>Keep this tab open. If this computer sleeps or the page is closed the live ends within about 90 seconds.</div>
@@ -247,7 +290,7 @@ function StartLiveCard() {
         <ConfirmDialog
           title="Go live now?"
           confirmLabel="Go live"
-          message={`This starts a live as ${hostLabels.get(host) || 'the chosen account'}, titled "${title.trim()}". Its followers are told it is live, anyone can join it in the app, and gifts sent in it go to that account.`}
+          message={`This starts ${isAudio ? 'an audio' : 'a video'} live as ${hostLabels.get(host) || 'the chosen account'}, titled "${title.trim()}". Its followers are told it is live, anyone can join it in the app, and gifts sent in it go to that account.`}
           onConfirm={goLive}
           onClose={() => setConfirming(false)}
         />
@@ -319,6 +362,7 @@ function RunningLives() {
           columns={[
             { key: 'host', header: 'Host', sortable: true, render: (r) => <span><b>{r.host}</b>{r.hostUsername && <span className="muted"> @{r.hostUsername}</span>}{r.hostDisplayId !== '' && <span className="mono muted"> · ID {r.hostDisplayId}</span>}</span> },
             { key: 'title', header: 'Title', sortable: true },
+            { key: 'mode', header: 'Type', sortable: true, render: (r) => <span className="muted">{modeLabel(r.mode)}</span> },
             { key: 'viewers', header: 'Watching', sortable: true, align: 'right', render: (r) => <span className="mono">{num(r.viewers)}</span> },
             { key: 'startedAt', header: 'Running', sortable: true, render: (r) => <span className="mono">{sinceLabel(r.startedAt)}</span> },
             { key: 'provider', header: 'Server', render: (r) => <span className="muted">{r.provider}</span> },

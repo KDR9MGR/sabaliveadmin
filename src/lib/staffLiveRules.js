@@ -4,8 +4,19 @@
 export const MAX_TITLE = 80
 export const MAX_RANK = 999
 
-/* null when the form can start a live, else the sentence to show. */
-export function checkLiveForm({ hostId, title }) {
+/* The two kinds of live the panel can start (sabalive migration 20261130100000): a video live (camera + microphone) or an audio live (an audio room: microphone only). */
+export const LIVE_KINDS = [
+  { value: 'video', label: 'Video live' },
+  { value: 'audio', label: 'Audio live' },
+]
+export const isLiveKind = (k) => k === 'video' || k === 'audio'
+
+/* The Type column of "Lives right now": the live's mode as a word. */
+export const modeLabel = (mode) => (mode === 'audio' ? 'Audio' : mode === 'pk' ? 'PK' : 'Video')
+
+/* null when the form can start a live, else the sentence to show. `kind` is only checked when it is given. */
+export function checkLiveForm({ hostId, title, kind }) {
+  if (kind !== undefined && !isLiveKind(kind)) return 'Choose a video live or an audio live.'
   if (!hostId) return 'Choose the host account that goes live.'
   const t = String(title || '').trim()
   if (!t) return 'Give the live a title.'
@@ -67,6 +78,9 @@ export function sinceLabel(startedAt, nowMs = Date.now()) {
 /* A database / function error as a sentence. The two "not installed yet" cases say which update is missing. */
 export function liveErrorText(e) {
   const m = String(e?.message || e || '')
+  if (/admin_start_live_v2/i.test(m) && /could not find|does not exist|schema cache|PGRST20\d/i.test(m)) {
+    return 'Audio lives need the database update 20261130100000 (Go Live: audio or video), which has not been applied to this project yet. A video live can still be started.'
+  }
   if (/admin_start_live|admin_set_live_featured|admin_heartbeat_live|staff_live_publish_host|staff_live_sessions|featured_rank|schema cache|does not exist/i.test(m) && /could not find|does not exist|schema cache|PGRST20\d/i.test(m)) {
     return 'This needs the database update 20261129100000 (Go live and Featured lives), which has not been applied to this project yet.'
   }
@@ -83,4 +97,17 @@ export function mediaErrorText(e) {
   if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'No camera or microphone was found on this device.'
   if (name === 'NotReadableError') return 'The camera or microphone is being used by another program. Close it and try again.'
   return e?.message || 'Could not start the camera and microphone.'
+}
+
+/* Did the database say that a function does not exist (an update that has not been applied to this project)? */
+export function isMissingFunctionError(e) {
+  return e?.code === 'PGRST202' || /could not find the function|not find the function|schema cache/i.test(String(e?.message || ''))
+}
+
+/* How loud the microphone is right now, 0 to 1: the biggest distance from silence in one block of 8-bit samples (128 = silence, as the browser's analyser gives them).
+   Half of the full range reads as a full bar, so ordinary speech sits in the middle of the bar and a shout reaches the end. */
+export function peakLevel(bytes) {
+  let peak = 0
+  for (let i = 0; i < (bytes?.length || 0); i += 1) peak = Math.max(peak, Math.abs(bytes[i] - 128))
+  return Math.min(1, peak / 64)
 }

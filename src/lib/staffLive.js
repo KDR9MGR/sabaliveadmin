@@ -1,14 +1,22 @@
 import { supabase } from './supabase.js'
-import { reorderFeatured } from './staffLiveRules.js'
+import { reorderFeatured, isMissingFunctionError } from './staffLiveRules.js'
 
 /* The Master panel's "Go live" and "Featured lives" (sabalive migration 20261129100000 and the `staff-live-token` Edge Function).
    A Master / Super Admin starts a REAL live for a host account from this browser's camera and microphone; the database and the function check the role every time. */
 
 const unwrap = ({ data, error }) => { if (error) throw error; return data }
 
-/* Starts the live row (a running video live on MS cloud for `hostId`) and returns its id. Followers of the account are told, as for any live. */
-export async function startStaffLive(hostId, title) {
-  return unwrap(await supabase.rpc('admin_start_live', { p_host: hostId, p_title: String(title || '').trim() }))
+/* Starts the live row (a running live on MS cloud for `hostId`, `kind` 'video' or 'audio') and returns its id. Followers of the account are told, as for any live.
+   Uses admin_start_live_v2 (migration 20261130100000). Where that update has not been applied yet a VIDEO live still starts through the first version (admin_start_live);
+   an audio live cannot, so the database's "could not find" error goes on to the page, which explains it. Any other refusal (account already live, banned ...) is shown as it is. */
+export async function startStaffLive(hostId, title, kind = 'video') {
+  const t = String(title || '').trim()
+  const first = await supabase.rpc('admin_start_live_v2', { p_host: hostId, p_title: t, p_mode: kind })
+  if (!first.error) return first.data
+  if (kind === 'video' && isMissingFunctionError(first.error)) {
+    return unwrap(await supabase.rpc('admin_start_live', { p_host: hostId, p_title: t }))
+  }
+  throw first.error
 }
 
 /* Keeps the live from being ended by the 90-second stale-live job. Call every ~20 s while broadcasting. */

@@ -1,17 +1,45 @@
 /* The browser's side of "Go live": the camera and microphone, and the MS cloud (LiveKit) connection that sends them into the live.
    Same connection settings as the Stream Test (src/lib/streamTest/adapters.js, proven against the MS cloud server): singlePeerConnection: false, no simulcast, VP8.
    livekit-client is loaded only when somebody actually goes live (it is a big library). */
+import { peakLevel } from './staffLiveRules.js'
 
 /* Portrait is what the phone app's live screen is made for; a phone's browser gives it, a laptop camera gives its own landscape picture (the page says what it got). */
 export const VIDEO_CONSTRAINTS = { width: { ideal: 720 }, height: { ideal: 1280 }, aspectRatio: { ideal: 9 / 16 }, frameRate: { ideal: 24, max: 30 } }
 export const AUDIO_CONSTRAINTS = { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
 const MAX_VIDEO_BITRATE = 1_200_000
 
-export async function openCamera({ videoDeviceId, audioDeviceId, facing = 'user' } = {}) {
-  if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('This browser cannot use a camera here (it needs a secure https page).'), { name: 'NotSupportedError' })
+/* The camera and microphone; with `audioOnly` (an audio live) just the microphone. */
+export async function openCamera({ videoDeviceId, audioDeviceId, facing = 'user', audioOnly = false } = {}) {
+  if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('This browser cannot use a camera or microphone here (it needs a secure https page).'), { name: 'NotSupportedError' })
   const video = { ...VIDEO_CONSTRAINTS, ...(videoDeviceId ? { deviceId: { exact: videoDeviceId } } : { facingMode: facing }) }
   const audio = { ...AUDIO_CONSTRAINTS, ...(audioDeviceId ? { deviceId: { exact: audioDeviceId } } : {}) }
-  return navigator.mediaDevices.getUserMedia({ video, audio })
+  return navigator.mediaDevices.getUserMedia({ video: audioOnly ? false : video, audio })
+}
+
+/* Calls onLevel(0..1) about 12 times a second with how loud the microphone is, so an audio live can show that the microphone hears you. Returns the function that stops it. */
+export function watchMicLevel(stream, onLevel) {
+  const Ctx = typeof window !== 'undefined' ? (window.AudioContext || window.webkitAudioContext) : null
+  const tracks = stream?.getAudioTracks?.() || []
+  if (!Ctx || !tracks.length) return () => {}
+  let ctx = null
+  let source = null
+  let timer = 0
+  try {
+    ctx = new Ctx()
+    source = ctx.createMediaStreamSource(new MediaStream(tracks))
+    const analyser = ctx.createAnalyser()
+    analyser.fftSize = 512
+    source.connect(analyser)
+    const bytes = new Uint8Array(analyser.fftSize)
+    timer = setInterval(() => { analyser.getByteTimeDomainData(bytes); onLevel(peakLevel(bytes)) }, 80)
+  } catch {
+    return () => {}
+  }
+  return () => {
+    clearInterval(timer)
+    try { source?.disconnect() } catch { /* gone */ }
+    try { ctx?.close() } catch { /* gone */ }
+  }
 }
 
 export function stopStream(stream) {
