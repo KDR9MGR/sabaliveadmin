@@ -1,5 +1,5 @@
 import { supabase } from './supabase.js'
-import { reorderFeatured, isMissingFunctionError, columnNamedInError } from './staffLiveRules.js'
+import { reorderFeatured, isMissingFunctionError, columnNamedInError, isBoostSettingsMissing } from './staffLiveRules.js'
 
 /* The Master panel's "Go live" and "Featured lives" (sabalive migration 20261129100000 and the `staff-live-token` Edge Function).
    A Master / Super Admin starts a REAL live for a host account from this browser's camera and microphone; the database and the function check the role every time. */
@@ -99,4 +99,21 @@ export async function changeFeaturedOrder(rows, streamId, action) {
   for (const c of changes.filter((x) => x.rank !== null)) await setLiveFeatured(c.id, c.rank)
   for (const c of changes.filter((x) => x.rank === null)) await setLiveFeatured(c.id, null)
   return changes.length
+}
+
+/* The switch and the minimum for the lift older apps are shown on featured lives (sabalive migration 20261130110000): { enabled, minimum }, or null while the project does not have it.
+   No row means On with no minimum, which is what the database does too. */
+export async function getBoostSettings() {
+  const { data, error } = await supabase.from('featured_boost_settings').select('enabled, minimum_shown').maybeSingle()
+  if (error) {
+    if (isBoostSettingsMissing(error)) return null
+    throw error
+  }
+  return data ? { enabled: !!data.enabled, minimum: Number(data.minimum_shown) } : { enabled: true, minimum: 0 }
+}
+
+/* Saves it and the database re-works every lift at once. */
+export async function saveBoostSettings(enabled, minimum) {
+  const { error } = await supabase.rpc('admin_set_featured_boost', { p_enabled: !!enabled, p_minimum: Number(minimum) })
+  if (error) throw error
 }

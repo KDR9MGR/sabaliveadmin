@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   checkLiveForm, featuredFirst, featuredList, reorderFeatured, rankLabel, sinceLabel, liveErrorText, mediaErrorText, MAX_TITLE,
-  LIVE_KINDS, isLiveKind, modeLabel, isMissingFunctionError, peakLevel, columnNamedInError, watchingLabel,
+  LIVE_KINDS, isLiveKind, modeLabel, isMissingFunctionError, peakLevel, columnNamedInError, watchingLabel, checkBoostSettings, isBoostSettingsMissing, MAX_BOOST_MINIMUM,
 } from './staffLiveRules.js'
 
 const L = (id, featuredRank, viewers = 0, startedAt = '2026-11-29T10:00:00Z') => ({ id, featuredRank, viewers, startedAt })
@@ -144,4 +144,26 @@ test('the Watching cell: the real audience, and what the apps show for a lifted 
   assert.equal(watchingLabel({ viewers: 0, boost: 14 }), '0 (apps show 14)')
   assert.equal(watchingLabel({}), '0')
   assert.equal(watchingLabel({ viewers: -2, boost: -1 }), '0', 'never negative')
+})
+
+test('the minimum shown for a featured live: a whole number from 0 to 1000', () => {
+  assert.equal(MAX_BOOST_MINIMUM, 1000)
+  for (const ok of ['0', '200', ' 200 ', '1000', 0, 200]) assert.equal(checkBoostSettings(ok), null, String(ok))
+  for (const bad of ['', '  ', '-1', '12.5', 'abc', '2e2', '1001', null, undefined]) assert.notEqual(checkBoostSettings(bad), null, String(bad))
+  assert.match(checkBoostSettings('1001'), /1000 at most/)
+  assert.match(checkBoostSettings('x'), /whole number from 0 to 1000/)
+})
+
+test('a project without the settings table is recognised, other errors are not', () => {
+  assert.equal(isBoostSettingsMissing({ code: 'PGRST205', message: 'x' }), true)
+  assert.equal(isBoostSettingsMissing({ message: "Could not find the table 'public.featured_boost_settings' in the schema cache" }), true)
+  assert.equal(isBoostSettingsMissing({ message: 'relation "featured_boost_settings" does not exist' }), true)
+  assert.equal(isBoostSettingsMissing({ message: 'permission denied for table featured_boost_settings' }), false)
+  assert.equal(isBoostSettingsMissing(null), false)
+})
+
+test('saving the setting on a project without the update says which update is missing', () => {
+  const missing = { code: 'PGRST202', message: 'Could not find the function public.admin_set_featured_boost(p_enabled, p_minimum) in the schema cache' }
+  assert.match(liveErrorText(missing), /20261130110000/)
+  assert.equal(liveErrorText({ message: 'The minimum is a number from 0 to 1000' }), 'The minimum is a number from 0 to 1000')
 })

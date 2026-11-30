@@ -6,10 +6,10 @@ import DataTable from '../../components/DataTable.jsx'
 import { searchProfileOptions } from '../../lib/coins.js'
 import { num } from '../../data/util.js'
 import {
-  startStaffLive, staffLiveHeartbeat, endLiveNow, fetchStaffLiveToken, listRunningLives, readLive, changeFeaturedOrder,
+  startStaffLive, staffLiveHeartbeat, endLiveNow, fetchStaffLiveToken, listRunningLives, readLive, changeFeaturedOrder, getBoostSettings, saveBoostSettings,
 } from '../../lib/staffLive.js'
 import { openCamera, stopStream, listDevices, startBroadcast, watchMicLevel } from '../../lib/staffLivePublisher.js'
-import { checkLiveForm, featuredFirst, rankLabel, sinceLabel, liveErrorText, mediaErrorText, modeLabel, watchingLabel, LIVE_KINDS, MAX_TITLE } from '../../lib/staffLiveRules.js'
+import { checkLiveForm, featuredFirst, rankLabel, sinceLabel, liveErrorText, mediaErrorText, modeLabel, watchingLabel, checkBoostSettings, MAX_BOOST_MINIMUM, LIVE_KINDS, MAX_TITLE } from '../../lib/staffLiveRules.js'
 
 /* Master / Super Admin -> Go Live.
    1. "Start a live": pick a live type (video or audio), a host account and a title, turn on this device's camera and microphone (just the microphone for an audio live), press Go live. It is a REAL live on MS cloud: every phone lists it, joins it, chats and
@@ -299,6 +299,66 @@ function StartLiveCard() {
   )
 }
 
+/* ------------------------------------------------------------------ the lift older apps are shown on featured lives */
+/* Older apps only sort the live list by viewers. With this On, a running featured live is SHOWN with a viewer number high enough to be listed first (at least the minimum, and above the most watched live
+   that is not featured); the real audience stays in the "Watching" column below. Off removes every lift at once (featured lives are then first only in apps that know the featured order).
+   Hidden while the project does not have sabalive migration 20261130110000. */
+function BoostSettings({ onSaved }) {
+  const toast = useToast()
+  const [saved, setSaved] = useState(undefined)         // undefined = loading, null = not on this project yet, else { enabled, minimum }
+  const [enabled, setEnabled] = useState(true)
+  const [minimum, setMinimum] = useState('0')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    getBoostSettings()
+      .then((s) => { if (!alive) return; setSaved(s); if (s) { setEnabled(s.enabled); setMinimum(String(s.minimum)) } })
+      .catch(() => { if (alive) setSaved(null) })
+    return () => { alive = false }
+  }, [])
+
+  if (!saved) return null
+  const problem = checkBoostSettings(minimum)
+  const dirty = enabled !== saved.enabled || String(saved.minimum) !== String(Number(minimum))
+  const save = async () => {
+    setBusy(true)
+    try {
+      await saveBoostSettings(enabled, Number(minimum))
+      setSaved({ enabled, minimum: Number(minimum) })
+      toast('Saved. The apps follow within a few seconds.')
+      onSaved?.()
+    } catch (e) {
+      toast(liveErrorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="card__body" style={{ borderBottom: '1px solid var(--border, #e5e7eb)' }}>
+      <div style={{ fontWeight: 600, marginBottom: 6 }}>Featured lives in older apps</div>
+      <div className="hstack wrap" style={{ gap: 18, alignItems: 'center' }}>
+        <label className="hstack" style={{ gap: 8 }}>
+          <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} disabled={busy} />
+          <span>Show featured lives higher in older apps</span>
+        </label>
+        <label className="hstack" style={{ gap: 8, opacity: enabled ? 1 : 0.5 }}>
+          <span>Lowest featured live shown as at least</span>
+          <input className="input" style={{ width: 90 }} inputMode="numeric" value={minimum} disabled={!enabled || busy} onChange={(e) => setMinimum(e.target.value)} aria-label="Minimum viewers shown" />
+          <span>viewers</span>
+        </label>
+        <Button size="sm" variant="primary" disabled={!dirty || !!problem || busy} onClick={save}>{busy ? 'Saving…' : 'Save'}</Button>
+      </div>
+      {enabled && problem && <div className="muted" style={{ fontSize: 12.5, marginTop: 6, color: 'var(--danger, #c0392b)' }}>{problem}</div>}
+      <div className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>
+        Older apps only sort by viewers. <b>On:</b> each featured live is shown with a viewer number that lists it first: the lowest one as at least the minimum (0 to {MAX_BOOST_MINIMUM}) and above the most watched live that is not featured,
+        and each one above it one more, so the order you set is the order they are listed in. 0 means just above the most watched live. Everybody sees that number, including the host. <b>Off:</b> no number is changed; featured lives are
+        first only in apps that know the order. The real audience is always in the Watching column.
+      </div>
+    </div>
+  )
+}
+
 /* ------------------------------------------------------------------ running lives and the featured order */
 function RunningLives() {
   const toast = useToast()
@@ -349,6 +409,7 @@ function RunningLives() {
       sub={`${num((rows || []).length)} running · ${num(featuredCount)} featured. Featured lives are listed first in the app, in this order, then the rest by viewers.`}
       action={<Button size="sm" icon="refresh" onClick={load}>Refresh</Button>}
     >
+      <BoostSettings onSaved={load} />
       {error ? (
         <div className="card__body"><div className="hint" style={{ color: 'var(--danger, #c0392b)' }}>{error}</div></div>
       ) : (

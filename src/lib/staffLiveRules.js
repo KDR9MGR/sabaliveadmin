@@ -78,6 +78,9 @@ export function sinceLabel(startedAt, nowMs = Date.now()) {
 /* A database / function error as a sentence. The two "not installed yet" cases say which update is missing. */
 export function liveErrorText(e) {
   const m = String(e?.message || e || '')
+  if (/admin_set_featured_boost|featured_boost_settings/i.test(m) && /could not find|does not exist|schema cache|PGRST20\d/i.test(m)) {
+    return 'This needs the database update 20261130110000 (featured lives in older apps), which has not been applied to this project yet.'
+  }
   if (/admin_start_live_v2/i.test(m) && /could not find|does not exist|schema cache|PGRST20\d/i.test(m)) {
     return 'Audio lives need the database update 20261130100000 (Go Live: audio or video), which has not been applied to this project yet. A video live can still be started.'
   }
@@ -123,4 +126,20 @@ export function watchingLabel({ viewers = 0, boost = 0 }) {
   const real = Math.max(Number(viewers) || 0, 0)
   const lift = Math.max(Number(boost) || 0, 0)
   return lift > 0 ? `${real} (apps show ${real + lift})` : String(real)
+}
+
+/* The minimum a featured live is shown as in older apps (sabalive migration 20261130110000): typed text -> null when it is fine, else the sentence to show. 0 to 1000, whole numbers. */
+export const MAX_BOOST_MINIMUM = 1000
+export function checkBoostSettings(minimumText) {
+  const t = String(minimumText ?? '').trim()
+  if (!/^\d+$/.test(t)) return `The minimum is a whole number from 0 to ${MAX_BOOST_MINIMUM}.`
+  const n = Number(t)
+  if (n > MAX_BOOST_MINIMUM) return `The minimum can be ${MAX_BOOST_MINIMUM} at most.`
+  return null
+}
+
+/* Does this error say the settings table does not exist yet (the database update is missing)? */
+export function isBoostSettingsMissing(e) {
+  const m = String(e?.message || '')
+  return e?.code === 'PGRST205' || (/featured_boost_settings/i.test(m) && /could not find|does not exist|schema cache/i.test(m))
 }
