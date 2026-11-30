@@ -9,14 +9,14 @@ import {
   startStaffLive, staffLiveHeartbeat, endLiveNow, fetchStaffLiveToken, listRunningLives, readLive, changeFeaturedOrder,
 } from '../../lib/staffLive.js'
 import { openCamera, stopStream, listDevices, startBroadcast, watchMicLevel } from '../../lib/staffLivePublisher.js'
-import { checkLiveForm, featuredFirst, rankLabel, sinceLabel, liveErrorText, mediaErrorText, modeLabel, LIVE_KINDS, MAX_TITLE } from '../../lib/staffLiveRules.js'
+import { checkLiveForm, featuredFirst, rankLabel, sinceLabel, liveErrorText, mediaErrorText, modeLabel, watchingLabel, LIVE_KINDS, MAX_TITLE } from '../../lib/staffLiveRules.js'
 
 /* Master / Super Admin -> Go Live.
    1. "Start a live": pick a live type (video or audio), a host account and a title, turn on this device's camera and microphone (just the microphone for an audio live), press Go live. It is a REAL live on MS cloud: every phone lists it, joins it, chats and
       gifts in it like any other live (the database row is made by admin_start_live; the panel sends the picture with a publisher token from the `staff-live-token` function).
       It is the HOST's live: the host's followers get the usual "is live" notice, gifts go to the host account and its live hours count. Keep this page open while on air: closing it ends the live.
    2. "Lives right now": every running live, with Feature / Move / Remove. Featured lives come first in the app's list (rank 1 at the very top), then the rest by viewers.
-      Featuring needs an app build that knows the order (the next update); older apps keep listing by viewers. */
+      Featuring: apps with the featured order list those lives first; older apps are shown a lifted viewer number so they list them first too (database migration 20261130110000). */
 
 const hostLabels = new Map()   // account id -> "Name (@username) · ID 100123", filled by the search below so the page can name who goes live
 async function searchHosts(text) {
@@ -363,7 +363,7 @@ function RunningLives() {
             { key: 'host', header: 'Host', sortable: true, render: (r) => <span><b>{r.host}</b>{r.hostUsername && <span className="muted"> @{r.hostUsername}</span>}{r.hostDisplayId !== '' && <span className="mono muted"> · ID {r.hostDisplayId}</span>}</span> },
             { key: 'title', header: 'Title', sortable: true },
             { key: 'mode', header: 'Type', sortable: true, render: (r) => <span className="muted">{modeLabel(r.mode)}</span> },
-            { key: 'viewers', header: 'Watching', sortable: true, align: 'right', render: (r) => <span className="mono">{num(r.viewers)}</span> },
+            { key: 'viewers', header: 'Watching', sortable: true, align: 'right', render: (r) => <span className="mono">{r.boost > 0 ? watchingLabel(r) : num(r.viewers)}</span> },
             { key: 'startedAt', header: 'Running', sortable: true, render: (r) => <span className="mono">{sinceLabel(r.startedAt)}</span> },
             { key: 'provider', header: 'Server', render: (r) => <span className="muted">{r.provider}</span> },
             { key: 'fromPanel', header: 'Started from', render: (r) => (r.fromPanel ? <Badge tone="info">Panel</Badge> : <span className="muted">App</span>) },
@@ -373,7 +373,8 @@ function RunningLives() {
       )}
       <div className="card__body" style={{ paddingTop: 0 }}>
         <div className="muted" style={{ fontSize: 12.5 }}>
-          <Icon name="helpCircle" size={13} /> Featuring takes effect in app builds that have the featured order (the next app update); an older app keeps listing by viewers. A featured live that ends leaves the list by itself.
+          <Icon name="helpCircle" size={13} /> A featured live is listed first in every app. Apps that know the featured order use it; older apps only sort by viewers, so a featured live is shown with a viewer
+          number just above the most watched live (refreshed every 30 seconds). <b>Watching</b> here is the real audience; the number the apps show is in brackets. A featured live that ends leaves the list by itself.
         </div>
       </div>
     </Card>

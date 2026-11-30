@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   checkLiveForm, featuredFirst, featuredList, reorderFeatured, rankLabel, sinceLabel, liveErrorText, mediaErrorText, MAX_TITLE,
-  LIVE_KINDS, isLiveKind, modeLabel, isMissingFunctionError, peakLevel,
+  LIVE_KINDS, isLiveKind, modeLabel, isMissingFunctionError, peakLevel, columnNamedInError, watchingLabel,
 } from './staffLiveRules.js'
 
 const L = (id, featuredRank, viewers = 0, startedAt = '2026-11-29T10:00:00Z') => ({ id, featuredRank, viewers, startedAt })
@@ -126,4 +126,22 @@ test('the microphone level: silence is 0, speech moves it, a loud sound fills th
   assert.equal(peakLevel(full), 1, 'half of the range is already a full bar')
   const quietNegative = new Uint8Array(512).fill(128); quietNegative[0] = 112
   assert.equal(peakLevel(quietNegative), 0.25, 'a dip below silence counts as much as a peak above it')
+})
+
+test('a database that lacks a column names it, and the page asks again without that column', () => {
+  const cols = ['featured_rank', 'featured_boost']
+  assert.equal(columnNamedInError(cols, 'column live_streams.featured_boost does not exist'), 'featured_boost')
+  assert.equal(columnNamedInError(cols, 'column live_streams.featured_rank does not exist'), 'featured_rank')
+  assert.equal(columnNamedInError(cols, 'Could not find the \'featured_boost\' column of \'live_streams\' in the schema cache'), 'featured_boost')
+  assert.equal(columnNamedInError(cols, 'permission denied for table live_streams'), null, 'any other error is not swallowed')
+  assert.equal(columnNamedInError([], 'column live_streams.featured_boost does not exist'), null)
+  assert.equal(columnNamedInError(cols, undefined), null)
+})
+
+test('the Watching cell: the real audience, and what the apps show for a lifted featured live', () => {
+  assert.equal(watchingLabel({ viewers: 3, boost: 8 }), '3 (apps show 11)')
+  assert.equal(watchingLabel({ viewers: 10, boost: 0 }), '10')
+  assert.equal(watchingLabel({ viewers: 0, boost: 14 }), '0 (apps show 14)')
+  assert.equal(watchingLabel({}), '0')
+  assert.equal(watchingLabel({ viewers: -2, boost: -1 }), '0', 'never negative')
 })

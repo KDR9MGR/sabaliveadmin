@@ -145,8 +145,11 @@ steps to turn it on and the known limits), so the panel needed almost nothing: `
 **Start a live** (pick a host account with the live search, a title, turn on this device's camera + microphone, Go live; the page shows the picture first, asks to confirm, then calls `admin_start_live`, `staff-live-token` and publishes to MS cloud with
 `livekit-client` as the Stream Test does; heartbeat every 20 s, viewer count, mic / camera mute, End live; closing the page ends the live) and **Lives right now** (every running live with its host, viewers, server, "Started from" Panel / App,
 and a Feature / Move / Remove menu; refreshes every 15 s). Pure rules in `lib/staffLiveRules.js` (tested: form check, the app's list order `featuredFirst`, `reorderFeatured`, labels, error sentences), database and function calls in `lib/staffLive.js`,
-camera and LiveKit in `lib/staffLivePublisher.js` (portrait 720 x 1280 asked for; a laptop camera gives landscape and the page says so). It is the HOST's live (followers notified, gifts to the host, live hours count). Featuring only changes the
-app's list in a build that has the featured order; the page says so. Checked with a fake camera and fake network in the browser pane (preview, host search, confirm, the "function not deployed" path, the table, the rank calls); NOT run with a real
+camera and LiveKit in `lib/staffLivePublisher.js` (portrait 720 x 1280 asked for; a laptop camera gives landscape and the page says so). It is the HOST's live (followers notified, gifts to the host, live hours count). Featuring: a build with the
+featured order lists those lives first; older apps only sort by viewers, so (2026-11-30, sabalive migration `20261130110000`, TEMPORARY) a featured running live is shown with a lifted viewer number (`live_streams.featured_boost`)
+that puts it just above the most watched live; the table's **Watching** column is the REAL audience (`viewer_count - featured_boost`) with "apps show N" in brackets (`listRunningLives` reads `featured_boost` and drops a column the project lacks, `columnNamedInError`, `watchingLabel`).
+**Live type** (2026-11-30, `20261130100000`): a Video live or an Audio live (microphone only, a level bar, an audio room with 8 seats in the app; `startStaffLive(host, title, kind)` calls `admin_start_live_v2` and falls back to `admin_start_live` for video); the table has a Type column.
+Checked with a fake camera and fake network in the browser pane (preview, host search, confirm, the "function not deployed" path, the table, the rank calls); NOT run with a real
 camera or against a real MS cloud room. Details and the database side: `sabalive/CLAUDE.md` "Go live from the Master panel".
 
 ## Salary page opens on the current month (2026-11-29)

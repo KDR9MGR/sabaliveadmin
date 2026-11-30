@@ -1,5 +1,5 @@
 import { supabase } from './supabase.js'
-import { reorderFeatured, isMissingFunctionError } from './staffLiveRules.js'
+import { reorderFeatured, isMissingFunctionError, columnNamedInError } from './staffLiveRules.js'
 
 /* The Master panel's "Go live" and "Featured lives" (sabalive migration 20261129100000 and the `staff-live-token` Edge Function).
    A Master / Super Admin starts a REAL live for a host account from this browser's camera and microphone; the database and the function check the role every time. */
@@ -43,33 +43,42 @@ export async function fetchStaffLiveToken(streamId) {
   return data
 }
 
-/* Every live running now, with its host, and whether it was started from the panel. `featuredRank` is null when the column does not exist yet. */
+/* Every live running now, with its host, and whether it was started from the panel. `featuredRank` is null when the column does not exist yet; `viewers` is the REAL audience
+   (the number the apps show minus the lift that keeps a featured live on top in older apps, sabalive migration 20261130110000), `shownViewers` is what the apps show. */
 export async function listRunningLives() {
+  const BASE = 'id, title, mode, status, viewer_count, started_at, rtc_provider, host_id, host:profiles!live_streams_host_id_fkey(id, name, username, display_id, avatar_url)'
+  let optional = ['featured_rank', 'featured_boost']        // columns a project may not have yet: asked for, and dropped one by one if the database says it lacks them
   let rows
-  const withRank = 'id, title, mode, status, viewer_count, started_at, rtc_provider, featured_rank, host_id, host:profiles!live_streams_host_id_fkey(id, name, username, display_id, avatar_url)'
-  const first = await supabase.from('live_streams').select(withRank).eq('status', 'live').order('started_at', { ascending: false }).limit(300)
-  if (first.error && /featured_rank/i.test(first.error.message || '')) {
-    rows = unwrap(await supabase.from('live_streams').select(withRank.replace(' featured_rank,', '')).eq('status', 'live').order('started_at', { ascending: false }).limit(300))
-  } else {
-    rows = unwrap(first)
+  for (;;) {
+    const res = await supabase.from('live_streams').select([BASE, ...optional].join(', ')).eq('status', 'live').order('started_at', { ascending: false }).limit(300)
+    if (!res.error) { rows = res.data; break }
+    const missing = columnNamedInError(optional, res.error.message)
+    if (!missing) throw res.error
+    optional = optional.filter((c) => c !== missing)
   }
   // who started which live from the panel (staff-only table; absent before the migration)
   const sessions = await supabase.from('staff_live_sessions').select('stream_id').in('stream_id', rows.length ? rows.map((r) => r.id) : ['00000000-0000-0000-0000-000000000000'])
   const fromPanel = new Set(sessions.error ? [] : (sessions.data || []).map((s) => s.stream_id))
-  return rows.map((r) => ({
-    id: r.id,
-    title: r.title,
-    mode: r.mode,
-    viewers: Number(r.viewer_count || 0),
-    startedAt: r.started_at,
-    provider: r.rtc_provider === 'livekit' ? 'MS cloud' : 'Agora',
-    featuredRank: Number.isInteger(r.featured_rank) ? r.featured_rank : null,
-    hostId: r.host_id,
-    host: r.host?.name || 'Unknown',
-    hostUsername: r.host?.username || '',
-    hostDisplayId: r.host?.display_id ?? '',
-    fromPanel: fromPanel.has(r.id),
-  }))
+  return rows.map((r) => {
+    const boost = Number.isInteger(r.featured_boost) ? r.featured_boost : 0
+    const shown = Number(r.viewer_count || 0)
+    return {
+      id: r.id,
+      title: r.title,
+      mode: r.mode,
+      viewers: Math.max(shown - boost, 0),
+      shownViewers: shown,
+      boost,
+      startedAt: r.started_at,
+      provider: r.rtc_provider === 'livekit' ? 'MS cloud' : 'Agora',
+      featuredRank: Number.isInteger(r.featured_rank) ? r.featured_rank : null,
+      hostId: r.host_id,
+      host: r.host?.name || 'Unknown',
+      hostUsername: r.host?.username || '',
+      hostDisplayId: r.host?.display_id ?? '',
+      fromPanel: fromPanel.has(r.id),
+    }
+  })
 }
 
 /* The running row of one live (viewers, status), for the "on air" box. */

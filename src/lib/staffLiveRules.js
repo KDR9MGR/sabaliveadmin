@@ -111,3 +111,16 @@ export function peakLevel(bytes) {
   for (let i = 0; i < (bytes?.length || 0); i += 1) peak = Math.max(peak, Math.abs(bytes[i] - 128))
   return Math.min(1, peak / 64)
 }
+
+/* The columns a project may not have yet: the first of `columns` that a database error names (so the page can ask again without it), or null. */
+export function columnNamedInError(columns, message) {
+  const m = String(message || '')
+  return columns.find((c) => new RegExp(c, 'i').test(m)) || null
+}
+
+/* The "Watching" cell of a running live: the REAL audience, and - for a featured live that older apps are shown a lifted number for (sabalive migration 20261130110000) - what the apps show. */
+export function watchingLabel({ viewers = 0, boost = 0 }) {
+  const real = Math.max(Number(viewers) || 0, 0)
+  const lift = Math.max(Number(boost) || 0, 0)
+  return lift > 0 ? `${real} (apps show ${real + lift})` : String(real)
+}
